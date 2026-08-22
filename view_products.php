@@ -16,11 +16,6 @@ $selected_category = isset($_GET['category']) ? trim($_GET['category']) : '';
 $cat_sql = "SELECT DISTINCT category FROM products WHERE status = 'available' ORDER BY category ASC";
 $cat_result = $conn->query($cat_sql);
 
-/*
-|--------------------------------------------------------------------------
-| CHECK IF USER IS NEW / COLD START
-|--------------------------------------------------------------------------
-*/
 $interaction_check_sql = "SELECT COUNT(*) AS total_interactions FROM user_interactions WHERE user_id = '$user_id'";
 $interaction_check_result = $conn->query($interaction_check_sql);
 $total_interactions = 0;
@@ -31,11 +26,6 @@ if ($interaction_check_result && $interaction_check_result->num_rows > 0) {
 
 $is_new_user = ($total_interactions == 0);
 
-/*
-|--------------------------------------------------------------------------
-| CURRENT USER CATEGORY PREFERENCE
-|--------------------------------------------------------------------------
-*/
 $user_pref_sql = "
     SELECT
         p.category,
@@ -67,7 +57,6 @@ $user_pref_sql = "
 ";
 
 $user_pref_result = $conn->query($user_pref_sql);
-
 $user_category_scores = [];
 
 if ($user_pref_result && $user_pref_result->num_rows > 0) {
@@ -76,11 +65,6 @@ if ($user_pref_result && $user_pref_result->num_rows > 0) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| FIND SIMILAR USERS
-|--------------------------------------------------------------------------
-*/
 $similar_users = [];
 
 if (!empty($user_category_scores)) {
@@ -130,11 +114,6 @@ if (!empty($user_category_scores)) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| RECENT CATEGORY SHIFTS FROM SIMILAR USERS
-|--------------------------------------------------------------------------
-*/
 $similar_category_scores = [];
 
 if (!empty($similar_users)) {
@@ -186,11 +165,6 @@ if (!empty($similar_users)) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| LOAD AVAILABLE PRODUCTS
-|--------------------------------------------------------------------------
-*/
 $sql = "
     SELECT
         p.*,
@@ -218,7 +192,6 @@ if ($result && $result->num_rows > 0) {
 
         $own_score = $user_category_scores[$category] ?? 0;
         $similar_user_score = $similar_category_scores[$category] ?? 0;
-
         $rating_score = (float)$p['rating'];
         $likes_score = min((int)$p['likes'], 10) * 0.2;
 
@@ -248,11 +221,6 @@ usort($recommended, function($a, $b) {
 
 $recommended = array_slice($recommended, 0, 8);
 
-/*
-|--------------------------------------------------------------------------
-| COLD START: BEST RATED PRODUCTS
-|--------------------------------------------------------------------------
-*/
 $best_rated_sql = "
     SELECT
         p.*,
@@ -267,18 +235,9 @@ if (!empty($selected_category)) {
     $best_rated_sql .= " AND p.category = '$safe_category'";
 }
 
-$best_rated_sql .= "
-    ORDER BY rating DESC, likes DESC, p.id DESC
-    LIMIT 8
-";
-
+$best_rated_sql .= " ORDER BY rating DESC, likes DESC, p.id DESC LIMIT 8";
 $best_rated_result = $conn->query($best_rated_sql);
 
-/*
-|--------------------------------------------------------------------------
-| COLD START: POPULAR CATEGORIES
-|--------------------------------------------------------------------------
-*/
 $popular_categories_sql = "
     SELECT
         p.category,
@@ -288,16 +247,11 @@ $popular_categories_sql = "
     WHERE p.status = 'available'
     GROUP BY p.category
     ORDER BY total_activity DESC, p.category ASC
-    LIMIT 6
+    LIMIT 8
 ";
 
 $popular_categories_result = $conn->query($popular_categories_sql);
 
-/*
-|--------------------------------------------------------------------------
-| COLD START: RECENTLY ADDED PRODUCTS
-|--------------------------------------------------------------------------
-*/
 $recent_sql = "
     SELECT
         p.*,
@@ -312,11 +266,7 @@ if (!empty($selected_category)) {
     $recent_sql .= " AND p.category = '$safe_category'";
 }
 
-$recent_sql .= "
-    ORDER BY p.id DESC
-    LIMIT 8
-";
-
+$recent_sql .= " ORDER BY p.id DESC LIMIT 8";
 $recent_result = $conn->query($recent_sql);
 ?>
 <!DOCTYPE html>
@@ -335,265 +285,456 @@ $recent_result = $conn->query($recent_sql);
         }
 
         body{
-            background:#f1f5f9;
+            background:#f6f6f4;
+            color:#111;
         }
 
-        .header{
-            background:#0f172a;
+        .top-bar{
+            background:#003c3c;
             color:white;
-            padding:20px 40px;
+            padding:10px 35px;
             display:flex;
             justify-content:space-between;
             align-items:center;
+            font-size:14px;
+            letter-spacing:1px;
         }
 
-        .header a{
+        .top-bar a{
             color:white;
             text-decoration:none;
-            background:#2563eb;
-            padding:10px 16px;
-            border-radius:8px;
-            margin-left:10px;
+            margin-left:18px;
         }
 
-        .header a:hover{
-            background:#1d4ed8;
+        .main-header{
+            background:white;
+            padding:25px 40px;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            border-bottom:1px solid #e5e5e5;
+        }
+
+        .logo{
+            font-size:28px;
+            letter-spacing:9px;
+            font-weight:bold;
+            color:#111;
+            min-width:250px;
+        }
+
+        .logo span{
+            display:block;
+            font-size:12px;
+            letter-spacing:5px;
+            text-align:center;
+            margin-top:5px;
+            font-weight:normal;
+        }
+
+        .search-box{
+            width:42%;
+            height:55px;
+            border:1px solid #888;
+            display:flex;
+            align-items:center;
+            padding:0 16px;
+            background:white;
+        }
+
+        .search-box input{
+            border:none;
+            outline:none;
+            width:100%;
+            padding:12px;
+            font-size:16px;
+        }
+
+        .header-icons a{
+            text-decoration:none;
+            color:#111;
+            margin-left:20px;
+            font-size:16px;
+        }
+
+        .nav{
+            background:white;
+            padding:15px 35px;
+            display:flex;
+            gap:28px;
+            overflow-x:auto;
+            border-bottom:1px solid #ddd;
+        }
+
+        .nav a{
+            text-decoration:none;
+            color:#111;
+            font-size:16px;
+            white-space:nowrap;
+        }
+
+        .nav a:hover{
+            color:#c00000;
+        }
+
+        .sale{
+            color:red !important;
+        }
+
+        .promo{
+            background:#000;
+            color:white;
+            text-align:center;
+            padding:10px;
+            font-weight:bold;
         }
 
         .container{
             width:95%;
-            max-width:1250px;
+            max-width:1300px;
             margin:30px auto;
         }
 
         .message{
-            background:#dcfce7;
+            background:#e5f8ed;
             color:#166534;
             padding:14px 18px;
-            border-radius:10px;
+            border-radius:4px;
             margin-bottom:20px;
             font-weight:bold;
         }
 
         .cold-start-box{
-            background:#fff7ed;
-            color:#9a3412;
-            padding:16px 18px;
-            border-radius:12px;
+            background:white;
+            border-left:5px solid #003c3c;
+            padding:18px 22px;
             margin-bottom:25px;
-            border:1px solid #fed7aa;
-            font-weight:bold;
+            box-shadow:0 3px 14px rgba(0,0,0,0.08);
+            line-height:1.6;
         }
 
         .filter-box{
             background:white;
-            padding:18px;
-            border-radius:14px;
-            box-shadow:0 5px 15px rgba(0,0,0,0.1);
-            margin-bottom:30px;
+            padding:20px;
+            margin-bottom:35px;
+            border:1px solid #ddd;
+            box-shadow:0 3px 14px rgba(0,0,0,0.06);
         }
 
         .filter-box form{
             display:flex;
             align-items:center;
-            gap:12px;
+            gap:14px;
             flex-wrap:wrap;
         }
 
         .filter-box label{
             font-weight:bold;
-            color:#0f172a;
         }
 
         .filter-box select{
-            padding:10px 14px;
-            border:1px solid #cbd5e1;
-            border-radius:8px;
-            min-width:220px;
+            padding:12px 15px;
+            border:1px solid #999;
+            min-width:240px;
             font-size:15px;
+            background:white;
         }
 
         .filter-box button{
-            background:#2563eb;
+            background:#003c3c;
             color:white;
             border:none;
-            padding:11px 18px;
-            border-radius:8px;
+            padding:13px 22px;
             cursor:pointer;
             font-weight:bold;
         }
 
         .filter-box button:hover{
-            background:#1d4ed8;
+            background:#005858;
         }
 
         .reset-link{
-            text-decoration:none;
-            color:#2563eb;
+            color:#003c3c;
+            text-decoration:underline;
             font-weight:bold;
         }
 
         .section{
-            margin-bottom:40px;
+            margin-bottom:55px;
         }
 
-        .section h2{
-            color:#0f172a;
-            margin-bottom:18px;
+        .section-title{
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            margin-bottom:22px;
+            border-bottom:1px solid #d8d8d8;
+            padding-bottom:12px;
+        }
+
+        .section-title h2{
+            font-size:28px;
+            color:#111;
+            font-weight:500;
+        }
+
+        .section-title p{
+            color:#555;
+            font-size:15px;
         }
 
         .grid{
             display:grid;
             grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));
-            gap:20px;
+            gap:24px;
         }
 
         .category-grid{
             display:grid;
-            grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));
-            gap:15px;
+            grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));
+            gap:18px;
         }
 
         .category-card{
             background:white;
-            border-radius:14px;
-            box-shadow:0 5px 15px rgba(0,0,0,0.1);
-            padding:20px;
+            border:1px solid #ddd;
+            padding:24px;
             text-align:center;
+            box-shadow:0 4px 14px rgba(0,0,0,0.06);
         }
 
         .category-card h3{
-            color:#0f172a;
+            font-size:20px;
             margin-bottom:10px;
         }
 
         .category-card p{
-            color:#64748b;
-            margin-bottom:15px;
+            color:#666;
+            margin-bottom:18px;
         }
 
         .category-card a{
-            display:inline-block;
-            background:#2563eb;
+            background:#003c3c;
             color:white;
+            padding:11px 18px;
             text-decoration:none;
-            padding:10px 14px;
-            border-radius:8px;
+            display:inline-block;
             font-weight:bold;
-        }
-
-        .category-card a:hover{
-            background:#1d4ed8;
         }
 
         .card{
             background:white;
-            border-radius:14px;
-            box-shadow:0 5px 15px rgba(0,0,0,0.1);
-            padding:15px;
-            text-align:center;
+            border:1px solid #ddd;
+            box-shadow:0 4px 14px rgba(0,0,0,0.07);
+            transition:0.25s;
+            position:relative;
         }
 
-        .card img{
+        .card:hover{
+            transform:translateY(-4px);
+            box-shadow:0 8px 24px rgba(0,0,0,0.12);
+        }
+
+        .product-image{
             width:100%;
-            height:220px;
+            height:250px;
+            background:#f1f1f1;
+            overflow:hidden;
+        }
+
+        .product-image img{
+            width:100%;
+            height:100%;
             object-fit:cover;
-            border-radius:10px;
-            margin-bottom:10px;
+            display:block;
+            transition:0.3s;
+        }
+
+        .card:hover .product-image img{
+            transform:scale(1.04);
+        }
+
+        .product-info{
+            padding:17px;
         }
 
         .card h3{
-            margin:10px 0 8px;
-            color:#0f172a;
+            font-size:18px;
+            margin-bottom:8px;
+            color:#111;
+            min-height:44px;
         }
 
         .category{
             font-size:13px;
-            color:#0f172a;
+            color:#003c3c;
             font-weight:bold;
-            margin-bottom:8px;
+            margin-bottom:10px;
         }
 
         .desc{
-            color:#475569;
+            color:#555;
             font-size:14px;
-            margin-bottom:10px;
-            min-height:40px;
+            line-height:1.5;
+            margin-bottom:12px;
+            min-height:42px;
         }
 
         .price{
-            font-size:18px;
+            font-size:20px;
             font-weight:bold;
-            color:#2563eb;
+            color:#111;
             margin-bottom:8px;
         }
 
         .stock{
             font-size:14px;
-            color:#0f172a;
-            margin-bottom:8px;
+            color:#555;
+            margin-bottom:10px;
         }
 
         .meta{
             font-size:14px;
-            color:#334155;
-            margin-bottom:12px;
+            color:#333;
+            margin-bottom:13px;
         }
 
         .score{
             font-size:13px;
-            color:#64748b;
-            margin-bottom:12px;
+            color:#666;
             line-height:1.6;
+            margin-bottom:14px;
+            background:#f7f7f7;
+            padding:10px;
         }
 
         .btn{
             display:inline-block;
-            text-decoration:none;
-            background:#2563eb;
+            background:#003c3c;
             color:white;
-            padding:10px 16px;
-            border-radius:8px;
+            padding:11px 16px;
+            text-decoration:none;
             font-weight:bold;
-            margin:4px;
+            margin:4px 4px 0 0;
+            border:none;
         }
 
         .btn:hover{
-            background:#1d4ed8;
+            background:#005858;
         }
 
         .delete-btn{
-            background:#dc2626;
+            background:#c00000;
         }
 
         .delete-btn:hover{
-            background:#b91c1c;
+            background:#8f0000;
         }
 
         .empty{
             background:white;
             padding:25px;
-            border-radius:14px;
-            color:#64748b;
-            box-shadow:0 5px 15px rgba(0,0,0,0.1);
+            color:#555;
+            border:1px solid #ddd;
+        }
+
+        @media(max-width:900px){
+            .top-bar{
+                flex-direction:column;
+                gap:8px;
+                text-align:center;
+            }
+
+            .main-header{
+                flex-direction:column;
+                gap:20px;
+            }
+
+            .logo{
+                min-width:auto;
+                text-align:center;
+            }
+
+            .search-box{
+                width:100%;
+            }
+
+            .header-icons{
+                display:flex;
+                flex-wrap:wrap;
+                justify-content:center;
+            }
+
+            .nav{
+                padding:14px 18px;
+            }
+
+            .section-title{
+                flex-direction:column;
+                align-items:flex-start;
+                gap:8px;
+            }
         }
     </style>
 </head>
 
 <body>
 
-<div class="header">
-    <div><strong>Products</strong></div>
-
+<div class="top-bar">
+    <div>NEVER MISS SMART PRODUCT DEALS</div>
     <div>
-        <a href="dashboard.php">Dashboard</a>
-
         <?php if ($_SESSION['role'] == 'admin') { ?>
             <a href="add_product.php">Add Product</a>
+            <a href="admin_orders.php">Manage Orders</a>
+        <?php } else { ?>
+            <a href="my_orders.php">My Orders</a>
         <?php } ?>
 
+        <a href="dashboard.php">My Account</a>
         <a href="logout.php">Logout</a>
     </div>
+</div>
+
+<div class="main-header">
+    <div class="logo">
+        ECOMMERCE
+        <span>SMART SHOPPING</span>
+    </div>
+
+    <div class="search-box">
+        🔍
+        <input type="text" placeholder="Search product or brand">
+    </div>
+
+    <div class="header-icons">
+        <?php if ($_SESSION['role'] == 'admin') { ?>
+            <a href="add_product.php">Add Product</a>
+            <a href="admin_orders.php">Orders</a>
+        <?php } else { ?>
+            <a href="my_orders.php">🛒</a>
+        <?php } ?>
+
+        <a href="dashboard.php">Account</a>
+    </div>
+</div>
+
+<div class="nav">
+    <a href="view_products.php">All Products</a>
+    <?php
+    $nav_cat_sql = "SELECT DISTINCT category FROM products WHERE status = 'available' ORDER BY category ASC LIMIT 8";
+    $nav_cat_result = $conn->query($nav_cat_sql);
+
+    if ($nav_cat_result && $nav_cat_result->num_rows > 0) {
+        while ($nav = $nav_cat_result->fetch_assoc()) {
+            echo "<a href='view_products.php?category=" . urlencode($nav['category']) . "'>" . htmlspecialchars($nav['category']) . "</a>";
+        }
+    }
+    ?>
+    <a href="#" class="sale">Sale & Offers</a>
+</div>
+
+<div class="promo">
+    Personalized product recommendations powered by Adaptive Hybrid Collaborative Filtering
 </div>
 
 <div class="container">
@@ -604,7 +745,7 @@ $recent_result = $conn->query($recent_sql);
 
     <?php if ($is_new_user) { ?>
         <div class="cold-start-box">
-            Welcome! Since you are new, we are showing best rated products, popular categories, and recently added products. Your recommendations will become personalized as you view, like, rate, and buy products.
+            <strong>Welcome!</strong> Since you are new, we are showing best rated products, popular categories, and recently added products. Your recommendations will become personalized as you view, like, rate, and buy products.
         </div>
     <?php } ?>
 
@@ -634,38 +775,28 @@ $recent_result = $conn->query($recent_sql);
     <?php if ($is_new_user) { ?>
 
         <div class="section">
-            <h2>⭐ Best Rated Products</h2>
+            <div class="section-title">
+                <h2>⭐ Best Rated Products</h2>
+                <p>Recommended for first-time users</p>
+            </div>
 
             <?php if ($best_rated_result && $best_rated_result->num_rows > 0) { ?>
                 <div class="grid">
                     <?php while($row = $best_rated_result->fetch_assoc()) { ?>
                         <div class="card">
-                            <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
-
-                            <h3><?php echo htmlspecialchars($row['name']); ?></h3>
-
-                            <div class="category">
-                                Category: <?php echo htmlspecialchars($row['category']); ?>
+                            <div class="product-image">
+                                <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
                             </div>
 
-                            <div class="desc">
-                                <?php echo htmlspecialchars($row['description']); ?>
+                            <div class="product-info">
+                                <h3><?php echo htmlspecialchars($row['name']); ?></h3>
+                                <div class="category">Category: <?php echo htmlspecialchars($row['category']); ?></div>
+                                <div class="desc"><?php echo htmlspecialchars($row['description']); ?></div>
+                                <div class="price">GHS <?php echo $row['price']; ?></div>
+                                <div class="stock">Stock: <?php echo $row['stock']; ?></div>
+                                <div class="meta">⭐ <?php echo $row['rating'] ? $row['rating'] : '0'; ?> | 👍 <?php echo $row['likes']; ?></div>
+                                <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
                             </div>
-
-                            <div class="price">
-                                GHS <?php echo $row['price']; ?>
-                            </div>
-
-                            <div class="stock">
-                                Stock: <?php echo $row['stock']; ?>
-                            </div>
-
-                            <div class="meta">
-                                ⭐ <?php echo $row['rating'] ? $row['rating'] : '0'; ?> |
-                                👍 <?php echo $row['likes']; ?>
-                            </div>
-
-                            <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
                         </div>
                     <?php } ?>
                 </div>
@@ -675,7 +806,10 @@ $recent_result = $conn->query($recent_sql);
         </div>
 
         <div class="section">
-            <h2>🔥 Popular Categories</h2>
+            <div class="section-title">
+                <h2>🔥 Popular Categories</h2>
+                <p>Explore categories other users interact with</p>
+            </div>
 
             <?php if ($popular_categories_result && $popular_categories_result->num_rows > 0) { ?>
                 <div class="category-grid">
@@ -693,38 +827,28 @@ $recent_result = $conn->query($recent_sql);
         </div>
 
         <div class="section">
-            <h2>🆕 Recently Added Products</h2>
+            <div class="section-title">
+                <h2>🆕 Recently Added Products</h2>
+                <p>Newest products added by admin</p>
+            </div>
 
             <?php if ($recent_result && $recent_result->num_rows > 0) { ?>
                 <div class="grid">
                     <?php while($row = $recent_result->fetch_assoc()) { ?>
                         <div class="card">
-                            <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
-
-                            <h3><?php echo htmlspecialchars($row['name']); ?></h3>
-
-                            <div class="category">
-                                Category: <?php echo htmlspecialchars($row['category']); ?>
+                            <div class="product-image">
+                                <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
                             </div>
 
-                            <div class="desc">
-                                <?php echo htmlspecialchars($row['description']); ?>
+                            <div class="product-info">
+                                <h3><?php echo htmlspecialchars($row['name']); ?></h3>
+                                <div class="category">Category: <?php echo htmlspecialchars($row['category']); ?></div>
+                                <div class="desc"><?php echo htmlspecialchars($row['description']); ?></div>
+                                <div class="price">GHS <?php echo $row['price']; ?></div>
+                                <div class="stock">Stock: <?php echo $row['stock']; ?></div>
+                                <div class="meta">⭐ <?php echo $row['rating'] ? $row['rating'] : '0'; ?> | 👍 <?php echo $row['likes']; ?></div>
+                                <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
                             </div>
-
-                            <div class="price">
-                                GHS <?php echo $row['price']; ?>
-                            </div>
-
-                            <div class="stock">
-                                Stock: <?php echo $row['stock']; ?>
-                            </div>
-
-                            <div class="meta">
-                                ⭐ <?php echo $row['rating'] ? $row['rating'] : '0'; ?> |
-                                👍 <?php echo $row['likes']; ?>
-                            </div>
-
-                            <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
                         </div>
                     <?php } ?>
                 </div>
@@ -736,52 +860,43 @@ $recent_result = $conn->query($recent_sql);
     <?php } else { ?>
 
         <div class="section">
-            <h2>🎯 Recommended For You</h2>
+            <div class="section-title">
+                <h2>🎯 Recommended For You</h2>
+                <p>Based on your behavior and similar users</p>
+            </div>
 
             <?php if (!empty($recommended)) { ?>
                 <div class="grid">
                     <?php foreach($recommended as $row) { ?>
                         <div class="card">
-                            <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
-
-                            <h3><?php echo htmlspecialchars($row['name']); ?></h3>
-
-                            <div class="category">
-                                Category: <?php echo htmlspecialchars($row['category']); ?>
+                            <div class="product-image">
+                                <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
                             </div>
 
-                            <div class="desc">
-                                <?php echo htmlspecialchars($row['description']); ?>
+                            <div class="product-info">
+                                <h3><?php echo htmlspecialchars($row['name']); ?></h3>
+                                <div class="category">Category: <?php echo htmlspecialchars($row['category']); ?></div>
+                                <div class="desc"><?php echo htmlspecialchars($row['description']); ?></div>
+                                <div class="price">GHS <?php echo $row['price']; ?></div>
+                                <div class="stock">Stock: <?php echo $row['stock']; ?></div>
+                                <div class="meta">⭐ <?php echo $row['rating'] ? $row['rating'] : '0'; ?> | 👍 <?php echo $row['likes']; ?></div>
+
+                                <div class="score">
+                                    Own Interest Score: <?php echo $row['own_score']; ?><br>
+                                    Similar Users Score: <?php echo $row['similar_user_score']; ?><br>
+                                    Final Recommendation Score: <?php echo $row['rec_score']; ?>
+                                </div>
+
+                                <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
+
+                                <?php if ($_SESSION['role'] == 'admin') { ?>
+                                    <a class="btn delete-btn"
+                                       href="delete_product.php?id=<?php echo $row['id']; ?>"
+                                       onclick="return confirm('Are you sure you want to remove this product?');">
+                                       Remove
+                                    </a>
+                                <?php } ?>
                             </div>
-
-                            <div class="price">
-                                GHS <?php echo $row['price']; ?>
-                            </div>
-
-                            <div class="stock">
-                                Stock: <?php echo $row['stock']; ?>
-                            </div>
-
-                            <div class="meta">
-                                ⭐ <?php echo $row['rating'] ? $row['rating'] : '0'; ?> |
-                                👍 <?php echo $row['likes']; ?>
-                            </div>
-
-                            <div class="score">
-                                Own Interest Score: <?php echo $row['own_score']; ?><br>
-                                Similar Users Score: <?php echo $row['similar_user_score']; ?><br>
-                                Final Recommendation Score: <?php echo $row['rec_score']; ?>
-                            </div>
-
-                            <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
-
-                            <?php if ($_SESSION['role'] == 'admin') { ?>
-                                <a class="btn delete-btn"
-                                   href="delete_product.php?id=<?php echo $row['id']; ?>"
-                                   onclick="return confirm('Are you sure you want to remove this product?');">
-                                   Remove
-                                </a>
-                            <?php } ?>
                         </div>
                     <?php } ?>
                 </div>
@@ -793,46 +908,37 @@ $recent_result = $conn->query($recent_sql);
     <?php } ?>
 
     <div class="section">
-        <h2>🛍 All Products</h2>
+        <div class="section-title">
+            <h2>🛍 All Products</h2>
+            <p>Browse all available products</p>
+        </div>
 
         <?php if (!empty($all_products)) { ?>
             <div class="grid">
                 <?php foreach($all_products as $row) { ?>
                     <div class="card">
-                        <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
-
-                        <h3><?php echo htmlspecialchars($row['name']); ?></h3>
-
-                        <div class="category">
-                            Category: <?php echo htmlspecialchars($row['category']); ?>
+                        <div class="product-image">
+                            <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
                         </div>
 
-                        <div class="desc">
-                            <?php echo htmlspecialchars($row['description']); ?>
+                        <div class="product-info">
+                            <h3><?php echo htmlspecialchars($row['name']); ?></h3>
+                            <div class="category">Category: <?php echo htmlspecialchars($row['category']); ?></div>
+                            <div class="desc"><?php echo htmlspecialchars($row['description']); ?></div>
+                            <div class="price">GHS <?php echo $row['price']; ?></div>
+                            <div class="stock">Stock: <?php echo $row['stock']; ?></div>
+                            <div class="meta">⭐ <?php echo $row['rating'] ? $row['rating'] : '0'; ?> | 👍 <?php echo $row['likes']; ?></div>
+
+                            <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
+
+                            <?php if ($_SESSION['role'] == 'admin') { ?>
+                                <a class="btn delete-btn"
+                                   href="delete_product.php?id=<?php echo $row['id']; ?>"
+                                   onclick="return confirm('Are you sure you want to remove this product?');">
+                                   Remove
+                                </a>
+                            <?php } ?>
                         </div>
-
-                        <div class="price">
-                            GHS <?php echo $row['price']; ?>
-                        </div>
-
-                        <div class="stock">
-                            Stock: <?php echo $row['stock']; ?>
-                        </div>
-
-                        <div class="meta">
-                            ⭐ <?php echo $row['rating'] ? $row['rating'] : '0'; ?> |
-                            👍 <?php echo $row['likes']; ?>
-                        </div>
-
-                        <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
-
-                        <?php if ($_SESSION['role'] == 'admin') { ?>
-                            <a class="btn delete-btn"
-                               href="delete_product.php?id=<?php echo $row['id']; ?>"
-                               onclick="return confirm('Are you sure you want to remove this product?');">
-                               Remove
-                            </a>
-                        <?php } ?>
                     </div>
                 <?php } ?>
             </div>

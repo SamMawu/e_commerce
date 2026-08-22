@@ -18,21 +18,11 @@ if (!isset($_GET['id'])) {
 $user_id = (int) $_SESSION['user_id'];
 $product_id = (int) $_GET['id'];
 
-/*
-|--------------------------------------------------------------------------
-| Log product view
-|--------------------------------------------------------------------------
-*/
 $insert_view = "INSERT INTO user_interactions (user_id, product_id, interaction_type)
                 VALUES ('$user_id', '$product_id', 'view')";
 $conn->query($insert_view);
 
-/*
-|--------------------------------------------------------------------------
-| Load current product
-|--------------------------------------------------------------------------
-*/
-$sql = "SELECT * FROM products WHERE id = '$product_id'";
+$sql = "SELECT * FROM products WHERE id = '$product_id' AND status = 'available'";
 $result = $conn->query($sql);
 
 if (!$result) {
@@ -40,20 +30,16 @@ if (!$result) {
 }
 
 if ($result->num_rows == 0) {
-    echo "Product not found.";
+    echo "Product not found or removed.";
     exit();
 }
 
 $product = $result->fetch_assoc();
 
-/*
-|--------------------------------------------------------------------------
-| Likes and ratings summary
-|--------------------------------------------------------------------------
-*/
 $likes_sql = "SELECT COUNT(*) AS total_likes FROM product_likes WHERE product_id = '$product_id'";
 $likes_result = $conn->query($likes_sql);
 $total_likes = 0;
+
 if ($likes_result && $likes_result->num_rows > 0) {
     $total_likes = (int)$likes_result->fetch_assoc()['total_likes'];
 }
@@ -64,21 +50,18 @@ $rating_sql = "SELECT AVG(rating) AS avg_rating, COUNT(*) AS total_ratings
 $rating_result = $conn->query($rating_sql);
 $avg_rating = 0;
 $total_ratings = 0;
+
 if ($rating_result && $rating_result->num_rows > 0) {
     $rating_data = $rating_result->fetch_assoc();
     $avg_rating = $rating_data['avg_rating'] ? round($rating_data['avg_rating'], 1) : 0;
     $total_ratings = (int)$rating_data['total_ratings'];
 }
 
-/*
-|--------------------------------------------------------------------------
-| Current user's rating and like status
-|--------------------------------------------------------------------------
-*/
 $user_rating_sql = "SELECT rating FROM product_ratings
                     WHERE user_id = '$user_id' AND product_id = '$product_id'";
 $user_rating_result = $conn->query($user_rating_sql);
 $user_rating = 0;
+
 if ($user_rating_result && $user_rating_result->num_rows > 0) {
     $user_rating = (int)$user_rating_result->fetch_assoc()['rating'];
 }
@@ -88,18 +71,6 @@ $user_like_sql = "SELECT id FROM product_likes
 $user_like_result = $conn->query($user_like_sql);
 $user_liked = ($user_like_result && $user_like_result->num_rows > 0);
 
-/*
-|--------------------------------------------------------------------------
-| Related products:
-| People who liked this also bought / liked
-|--------------------------------------------------------------------------
-|
-| Logic:
-| 1. Find users who liked or purchased this product
-| 2. Find other products those users liked or purchased
-| 3. Count strength of overlap
-|--------------------------------------------------------------------------
-*/
 $related_sql = "
     SELECT
         p.*,
@@ -116,6 +87,7 @@ $related_sql = "
     )
     AND ui2.product_id != '$product_id'
     AND ui2.interaction_type IN ('like', 'purchase', 'rate')
+    AND p.status = 'available'
     GROUP BY p.id
     ORDER BY overlap_score DESC, rating DESC, likes DESC
     LIMIT 6
@@ -130,20 +102,18 @@ if ($related_result && $related_result->num_rows > 0) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| Fallback: same category products
-|--------------------------------------------------------------------------
-*/
 if (empty($related_products)) {
+    $safe_category = $conn->real_escape_string($product['category']);
+
     $fallback_sql = "
         SELECT
             p.*,
             COALESCE((SELECT COUNT(*) FROM product_likes pl WHERE pl.product_id = p.id), 0) AS likes,
             COALESCE((SELECT ROUND(AVG(pr.rating),1) FROM product_ratings pr WHERE pr.product_id = p.id), 0) AS rating
         FROM products p
-        WHERE p.category = '" . $conn->real_escape_string($product['category']) . "'
+        WHERE p.category = '$safe_category'
         AND p.id != '$product_id'
+        AND p.status = 'available'
         ORDER BY rating DESC, likes DESC, id DESC
         LIMIT 6
     ";
@@ -163,6 +133,7 @@ if (empty($related_products)) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Product Details</title>
+
     <style>
         *{
             margin:0;
@@ -172,410 +143,649 @@ if (empty($related_products)) {
         }
 
         body{
-            background:#f1f5f9;
+            background:#f6f6f4;
+            color:#111;
         }
 
-        .header{
-            background:#0f172a;
+        .top-bar{
+            background:#003c3c;
             color:white;
-            padding:20px 40px;
+            padding:10px 35px;
             display:flex;
             justify-content:space-between;
             align-items:center;
+            font-size:14px;
+            letter-spacing:1px;
         }
 
-        .header a{
+        .top-bar a{
             color:white;
             text-decoration:none;
-            margin-left:10px;
-            background:#2563eb;
-            padding:10px 16px;
-            border-radius:8px;
+            margin-left:18px;
         }
 
-        .header a:hover{
-            background:#1d4ed8;
-        }
-
-        .container{
-            max-width:1100px;
-            margin:40px auto 20px;
+        .main-header{
             background:white;
-            padding:30px;
-            border-radius:16px;
-            box-shadow:0 5px 20px rgba(0,0,0,0.1);
+            padding:25px 40px;
             display:flex;
-            gap:30px;
-            align-items:flex-start;
+            align-items:center;
+            justify-content:space-between;
+            border-bottom:1px solid #e5e5e5;
         }
 
-        .image-box{
-            flex:1;
+        .logo{
+            font-size:28px;
+            letter-spacing:9px;
+            font-weight:bold;
+            color:#111;
         }
 
-        .image-box img{
+        .logo span{
+            display:block;
+            font-size:12px;
+            letter-spacing:5px;
+            text-align:center;
+            margin-top:5px;
+            font-weight:normal;
+        }
+
+        .search-box{
+            width:42%;
+            height:55px;
+            border:1px solid #888;
+            display:flex;
+            align-items:center;
+            padding:0 16px;
+            background:white;
+        }
+
+        .search-box input{
+            border:none;
+            outline:none;
             width:100%;
-            max-width:420px;
-            height:420px;
-            object-fit:cover;
-            border-radius:12px;
-        }
-
-        .info{
-            flex:1;
-        }
-
-        .info h2{
-            margin-bottom:15px;
-            color:#0f172a;
-            font-size:32px;
-        }
-
-        .info p{
-            color:#475569;
-            line-height:1.7;
-            margin-bottom:15px;
+            padding:12px;
             font-size:16px;
+        }
+
+        .header-icons a{
+            text-decoration:none;
+            color:#111;
+            margin-left:20px;
+            font-size:16px;
+        }
+
+        .nav{
+            background:white;
+            padding:15px 35px;
+            display:flex;
+            gap:28px;
+            overflow-x:auto;
+            border-bottom:1px solid #ddd;
+        }
+
+        .nav a{
+            text-decoration:none;
+            color:#111;
+            font-size:16px;
+            white-space:nowrap;
+        }
+
+        .nav a:hover{
+            color:#c00000;
+        }
+
+        .sale{
+            color:red !important;
+        }
+
+        .promo{
+            background:#000;
+            color:white;
+            text-align:center;
+            padding:10px;
+            font-weight:bold;
+        }
+
+        .page-container{
+            width:95%;
+            max-width:1300px;
+            margin:35px auto;
+        }
+
+        .breadcrumb{
+            margin-bottom:20px;
+            color:#555;
+            font-size:14px;
+        }
+
+        .breadcrumb a{
+            color:#003c3c;
+            text-decoration:none;
+            font-weight:bold;
+        }
+
+        .product-wrapper{
+            background:white;
+            border:1px solid #ddd;
+            box-shadow:0 4px 18px rgba(0,0,0,0.08);
+            display:grid;
+            grid-template-columns:1fr 1fr;
+            gap:35px;
+            padding:35px;
+            margin-bottom:40px;
+        }
+
+        .product-image-box{
+            background:#f2f2f2;
+            border:1px solid #ddd;
+            height:520px;
+            overflow:hidden;
+        }
+
+        .product-image-box img{
+            width:100%;
+            height:100%;
+            object-fit:cover;
+            display:block;
+        }
+
+        .product-info h1{
+            font-size:36px;
+            font-weight:500;
+            margin-bottom:12px;
+            color:#111;
         }
 
         .category{
-            font-size:16px;
+            display:inline-block;
+            color:#003c3c;
             font-weight:bold;
-            color:#0f172a;
-            margin-bottom:10px;
+            margin-bottom:15px;
+            font-size:15px;
+        }
+
+        .description{
+            color:#555;
+            line-height:1.7;
+            font-size:16px;
+            margin-bottom:18px;
         }
 
         .price{
-            font-size:28px;
+            font-size:32px;
             font-weight:bold;
-            color:#2563eb;
-            margin-bottom:15px;
+            color:#111;
+            margin-bottom:12px;
         }
 
         .stock{
-            font-size:18px;
-            color:#0f172a;
-            margin-bottom:20px;
-        }
-
-        .meta{
-            background:#f8fafc;
-            border:1px solid #e2e8f0;
-            padding:15px;
-            border-radius:12px;
-            margin-bottom:20px;
-        }
-
-        .meta p{
-            margin-bottom:8px;
-            color:#0f172a;
-        }
-
-        .message{
-            background:#dcfce7;
-            color:#166534;
-            padding:12px 16px;
-            border-radius:8px;
-            margin-bottom:20px;
-            font-weight:bold;
-        }
-
-        .warning{
-            background:#fef3c7;
-            color:#92400e;
-            padding:12px 16px;
-            border-radius:8px;
-            margin-bottom:20px;
-            font-weight:bold;
-        }
-
-        .section-box{
-            background:#f8fafc;
-            border:1px solid #e2e8f0;
-            padding:18px;
-            border-radius:12px;
-            margin-bottom:20px;
-        }
-
-        .section-box h3{
-            margin-bottom:12px;
-            color:#0f172a;
-        }
-
-        .buy-form label,
-        .rate-form label{
-            display:block;
-            margin-bottom:8px;
-            font-weight:bold;
-            color:#0f172a;
-        }
-
-        .buy-form input,
-        .rate-form select{
-            width:140px;
-            padding:12px;
-            margin-bottom:15px;
-            border:1px solid #cbd5e1;
-            border-radius:8px;
+            color:#555;
             font-size:16px;
+            margin-bottom:20px;
         }
 
-        .buy-form button,
-        .rate-form button,
-        .like-form button,
-        .remove-rating-form button{
-            display:inline-block;
-            background:#2563eb;
+        .stats-box{
+            background:#f8f8f8;
+            border:1px solid #ddd;
+            padding:18px;
+            margin-bottom:22px;
+        }
+
+        .stats-box p{
+            margin-bottom:8px;
+            color:#333;
+            font-size:15px;
+        }
+
+        .notice-success{
+            background:#e5f8ed;
+            color:#166534;
+            padding:14px 18px;
+            border-left:5px solid #166534;
+            margin-bottom:18px;
+            font-weight:bold;
+        }
+
+        .notice-warning{
+            background:#fff7ed;
+            color:#9a3412;
+            padding:14px 18px;
+            border-left:5px solid #f97316;
+            margin-bottom:18px;
+            font-weight:bold;
+        }
+
+        .action-box{
+            border:1px solid #ddd;
+            padding:20px;
+            margin-bottom:18px;
+            background:white;
+        }
+
+        .action-box h3{
+            font-size:20px;
+            margin-bottom:15px;
+            font-weight:500;
+        }
+
+        label{
+            display:block;
+            font-weight:bold;
+            margin-bottom:8px;
+        }
+
+        input, select{
+            padding:13px;
+            border:1px solid #999;
+            font-size:15px;
+            margin-bottom:15px;
+            outline:none;
+            background:white;
+        }
+
+        input:focus, select:focus{
+            border-color:#003c3c;
+        }
+
+        button, .btn{
+            background:#003c3c;
             color:white;
             border:none;
-            padding:12px 20px;
-            border-radius:8px;
-            font-size:15px;
-            font-weight:bold;
+            padding:12px 18px;
             cursor:pointer;
-            margin-right:8px;
-            margin-bottom:8px;
+            text-decoration:none;
+            display:inline-block;
+            font-weight:bold;
+            margin:4px 4px 0 0;
         }
 
-        .buy-form button:hover,
-        .rate-form button:hover,
-        .like-form button:hover,
-        .remove-rating-form button:hover{
-            background:#1d4ed8;
-        }
-
-        .liked-btn{
-            background:#16a34a !important;
-        }
-
-        .liked-btn:hover{
-            background:#15803d !important;
+        button:hover, .btn:hover{
+            background:#005858;
         }
 
         .remove-btn{
-            background:#dc2626 !important;
+            background:#c00000 !important;
         }
 
         .remove-btn:hover{
-            background:#b91c1c !important;
+            background:#8f0000 !important;
+        }
+
+        .liked-btn{
+            background:#005858 !important;
         }
 
         .out-of-stock{
-            color:red;
+            color:#c00000;
             font-weight:bold;
             font-size:18px;
         }
 
         .related-section{
-            max-width:1100px;
-            margin:0 auto 40px;
             background:white;
+            border:1px solid #ddd;
+            box-shadow:0 4px 18px rgba(0,0,0,0.08);
             padding:30px;
-            border-radius:16px;
-            box-shadow:0 5px 20px rgba(0,0,0,0.1);
         }
 
-        .related-section h2{
-            color:#0f172a;
-            margin-bottom:20px;
+        .section-title{
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            margin-bottom:22px;
+            border-bottom:1px solid #d8d8d8;
+            padding-bottom:12px;
+        }
+
+        .section-title h2{
+            font-size:28px;
+            font-weight:500;
+        }
+
+        .section-title p{
+            color:#555;
+            font-size:15px;
         }
 
         .grid{
             display:grid;
-            grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));
-            gap:20px;
+            grid-template-columns:repeat(auto-fit, minmax(230px, 1fr));
+            gap:24px;
         }
 
         .card{
-            background:#f8fafc;
-            border:1px solid #e2e8f0;
-            border-radius:14px;
-            padding:15px;
-            text-align:center;
+            background:white;
+            border:1px solid #ddd;
+            box-shadow:0 4px 14px rgba(0,0,0,0.07);
+            transition:0.25s;
         }
 
-        .card img{
+        .card:hover{
+            transform:translateY(-4px);
+            box-shadow:0 8px 24px rgba(0,0,0,0.12);
+        }
+
+        .card-image{
             width:100%;
-            height:180px;
+            height:220px;
+            background:#f1f1f1;
+            overflow:hidden;
+        }
+
+        .card-image img{
+            width:100%;
+            height:100%;
             object-fit:cover;
-            border-radius:10px;
-            margin-bottom:10px;
+            transition:0.3s;
         }
 
-        .card h3{
-            color:#0f172a;
-            margin-bottom:8px;
+        .card:hover .card-image img{
+            transform:scale(1.04);
+        }
+
+        .card-info{
+            padding:16px;
+        }
+
+        .card-info h3{
             font-size:18px;
+            margin-bottom:8px;
+            min-height:44px;
         }
 
-        .card p{
-            color:#475569;
-            font-size:14px;
+        .card-category{
+            font-size:13px;
+            color:#003c3c;
+            font-weight:bold;
             margin-bottom:8px;
         }
 
-        .card .price{
-            font-size:18px;
+        .card-price{
+            font-size:20px;
+            font-weight:bold;
             margin-bottom:8px;
         }
 
         .mini-meta{
-            font-size:13px;
-            color:#334155;
-            margin-bottom:10px;
+            color:#555;
+            font-size:14px;
+            margin-bottom:12px;
             line-height:1.6;
         }
 
-        .card a{
-            display:inline-block;
-            text-decoration:none;
-            background:#2563eb;
-            color:white;
-            padding:10px 14px;
-            border-radius:8px;
-            font-weight:bold;
-        }
-
-        .card a:hover{
-            background:#1d4ed8;
-        }
-
         .empty{
-            color:#64748b;
-            font-size:16px;
+            background:white;
+            padding:25px;
+            color:#555;
+            border:1px solid #ddd;
+        }
+
+        @media(max-width:950px){
+            .top-bar{
+                flex-direction:column;
+                gap:8px;
+                text-align:center;
+            }
+
+            .main-header{
+                flex-direction:column;
+                gap:20px;
+            }
+
+            .logo{
+                text-align:center;
+            }
+
+            .search-box{
+                width:100%;
+            }
+
+            .header-icons{
+                display:flex;
+                flex-wrap:wrap;
+                justify-content:center;
+            }
+
+            .product-wrapper{
+                grid-template-columns:1fr;
+                padding:22px;
+            }
+
+            .product-image-box{
+                height:380px;
+            }
+
+            .section-title{
+                flex-direction:column;
+                align-items:flex-start;
+                gap:8px;
+            }
         }
     </style>
 </head>
+
 <body>
 
-<div class="header">
-    <div><strong>Product Details</strong></div>
+<div class="top-bar">
+    <div>PRODUCT DETAILS AND SMART RECOMMENDATIONS</div>
     <div>
-        <a href="view_products.php">Back to Products</a>
-        <a href="dashboard.php">Dashboard</a>
+        <?php if ($_SESSION['role'] == 'admin') { ?>
+            <a href="add_product.php">Add Product</a>
+            <a href="admin_orders.php">Manage Orders</a>
+        <?php } else { ?>
+            <a href="my_orders.php">My Orders</a>
+        <?php } ?>
+        <a href="view_products.php">Products</a>
         <a href="logout.php">Logout</a>
     </div>
 </div>
 
-<div class="container">
-    <div class="image-box">
-        <img src="<?php echo htmlspecialchars($product['image']); ?>" alt="Product Image">
+<div class="main-header">
+    <div class="logo">
+        ECOMMERCE
+        <span>SMART SHOPPING</span>
     </div>
 
-    <div class="info">
-        <?php if (isset($_GET['message']) && $_GET['message'] == 'liked') { ?>
-            <div class="message">Product liked successfully.</div>
-        <?php } ?>
-        <?php if (isset($_GET['message']) && $_GET['message'] == 'already_liked') { ?>
-            <div class="warning">You already liked this product.</div>
-        <?php } ?>
-        <?php if (isset($_GET['message']) && $_GET['message'] == 'unliked') { ?>
-            <div class="message">Like removed successfully.</div>
-        <?php } ?>
-        <?php if (isset($_GET['message']) && $_GET['message'] == 'rated') { ?>
-            <div class="message">Your rating has been saved.</div>
-        <?php } ?>
-        <?php if (isset($_GET['message']) && $_GET['message'] == 'rating_removed') { ?>
-            <div class="message">Your rating has been removed.</div>
-        <?php } ?>
-        <?php if (isset($_GET['message']) && $_GET['message'] == 'no_rating_found') { ?>
-            <div class="warning">No rating was found to remove.</div>
-        <?php } ?>
+    <div class="search-box">
+        🔍
+        <input type="text" placeholder="Search product or brand">
+    </div>
 
-        <h2><?php echo htmlspecialchars($product['name']); ?></h2>
-        <div class="category">Category: <?php echo htmlspecialchars($product['category']); ?></div>
-        <p><?php echo htmlspecialchars($product['description']); ?></p>
-        <div class="price">GHS <?php echo $product['price']; ?></div>
-        <div class="stock">Stock Available: <?php echo $product['stock']; ?></div>
-
-        <div class="meta">
-            <p><strong>Total Likes:</strong> <?php echo $total_likes; ?></p>
-            <p><strong>Average Rating:</strong> <?php echo $avg_rating; ?> / 5</p>
-            <p><strong>Total Ratings:</strong> <?php echo $total_ratings; ?></p>
-            <p><strong>Your Rating:</strong> <?php echo $user_rating > 0 ? $user_rating . " / 5" : "Not rated yet"; ?></p>
-        </div>
-
-        <div class="section-box">
-            <h3>Like this Product</h3>
-            <?php if ($user_liked) { ?>
-                <form class="like-form" action="unlike_product.php" method="POST">
-                    <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
-                    <button type="submit" class="remove-btn">Unlike Product</button>
-                </form>
-            <?php } else { ?>
-                <form class="like-form" action="like_product.php" method="POST">
-                    <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
-                    <button type="submit" class="liked-btn">Like Product</button>
-                </form>
-            <?php } ?>
-        </div>
-
-        <div class="section-box">
-            <h3>Rate this Product</h3>
-            <form class="rate-form" action="rate_product.php" method="POST">
-                <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
-                <label for="rating">Choose Rating</label>
-                <select name="rating" id="rating" required>
-                    <option value="">Select</option>
-                    <option value="1" <?php if ($user_rating == 1) echo 'selected'; ?>>1</option>
-                    <option value="2" <?php if ($user_rating == 2) echo 'selected'; ?>>2</option>
-                    <option value="3" <?php if ($user_rating == 3) echo 'selected'; ?>>3</option>
-                    <option value="4" <?php if ($user_rating == 4) echo 'selected'; ?>>4</option>
-                    <option value="5" <?php if ($user_rating == 5) echo 'selected'; ?>>5</option>
-                </select>
-                <button type="submit">Save Rating</button>
-            </form>
-
-            <?php if ($user_rating > 0) { ?>
-                <form class="remove-rating-form" action="remove_rating.php" method="POST">
-                    <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
-                    <button type="submit" class="remove-btn">Remove Rating</button>
-                </form>
-            <?php } ?>
-        </div>
-
-        <div class="section-box">
-            <h3>Buy this Product</h3>
-            <?php if ((int)$product['stock'] > 0) { ?>
-                <form class="buy-form" action="buy_product.php" method="POST">
-                    <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
-                    <label for="quantity">Quantity</label>
-                    <input type="number" name="quantity" id="quantity" min="1" max="<?php echo $product['stock']; ?>" value="1" required>
-                    <button type="submit">Buy Now</button>
-                </form>
-            <?php } else { ?>
-                <div class="out-of-stock">Out of stock</div>
-            <?php } ?>
-        </div>
+    <div class="header-icons">
+        <a href="view_products.php">Products</a>
+        <?php if ($_SESSION['role'] == 'admin') { ?>
+            <a href="add_product.php">Add Product</a>
+            <a href="admin_orders.php">Orders</a>
+        <?php } else { ?>
+            <a href="my_orders.php">🛒</a>
+        <?php } ?>
+        <a href="dashboard.php">Account</a>
     </div>
 </div>
 
-<div class="related-section">
-    <h2>People who liked this also bought</h2>
+<div class="nav">
+    <a href="view_products.php">All Products</a>
+    <?php
+    $nav_cat_sql = "SELECT DISTINCT category FROM products WHERE status = 'available' ORDER BY category ASC LIMIT 8";
+    $nav_cat_result = $conn->query($nav_cat_sql);
 
-    <?php if (!empty($related_products)) { ?>
-        <div class="grid">
-            <?php foreach ($related_products as $row) { ?>
-                <div class="card">
-                    <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
-                    <h3><?php echo htmlspecialchars($row['name']); ?></h3>
-                    <p><?php echo htmlspecialchars($row['category']); ?></p>
-                    <div class="price">GHS <?php echo $row['price']; ?></div>
-                    <div class="mini-meta">
-                        Likes: <?php echo $row['likes']; ?><br>
-                        Rating: <?php echo $row['rating'] ? $row['rating'] : '0'; ?> / 5
-                    </div>
-                    <a href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
-                </div>
-            <?php } ?>
+    if ($nav_cat_result && $nav_cat_result->num_rows > 0) {
+        while ($nav = $nav_cat_result->fetch_assoc()) {
+            echo "<a href='view_products.php?category=" . urlencode($nav['category']) . "'>" . htmlspecialchars($nav['category']) . "</a>";
+        }
+    }
+    ?>
+    <a href="#" class="sale">Sale & Offers</a>
+</div>
+
+<div class="promo">
+    Product interactions help the AHCF system improve your recommendations
+</div>
+
+<div class="page-container">
+
+    <div class="breadcrumb">
+        <a href="view_products.php">Products</a> / <?php echo htmlspecialchars($product['name']); ?>
+    </div>
+
+    <div class="product-wrapper">
+        <div class="product-image-box">
+            <img src="<?php echo htmlspecialchars($product['image']); ?>" alt="Product Image">
         </div>
-    <?php } else { ?>
-        <div class="empty">No related products available yet.</div>
-    <?php } ?>
+
+        <div class="product-info">
+
+            <?php if (isset($_GET['message']) && $_GET['message'] == 'liked') { ?>
+                <div class="notice-success">Product liked successfully.</div>
+            <?php } ?>
+
+            <?php if (isset($_GET['message']) && $_GET['message'] == 'already_liked') { ?>
+                <div class="notice-warning">You already liked this product.</div>
+            <?php } ?>
+
+            <?php if (isset($_GET['message']) && $_GET['message'] == 'unliked') { ?>
+                <div class="notice-success">Like removed successfully.</div>
+            <?php } ?>
+
+            <?php if (isset($_GET['message']) && $_GET['message'] == 'rated') { ?>
+                <div class="notice-success">Your rating has been saved.</div>
+            <?php } ?>
+
+            <?php if (isset($_GET['message']) && $_GET['message'] == 'rating_removed') { ?>
+                <div class="notice-success">Your rating has been removed.</div>
+            <?php } ?>
+
+            <?php if (isset($_GET['message']) && $_GET['message'] == 'no_rating_found') { ?>
+                <div class="notice-warning">No rating was found to remove.</div>
+            <?php } ?>
+
+            <h1><?php echo htmlspecialchars($product['name']); ?></h1>
+
+            <div class="category">
+                Category: <?php echo htmlspecialchars($product['category']); ?>
+            </div>
+
+            <p class="description">
+                <?php echo htmlspecialchars($product['description']); ?>
+            </p>
+
+            <div class="price">
+                GHS <?php echo $product['price']; ?>
+            </div>
+
+            <div class="stock">
+                Stock Available: <?php echo $product['stock']; ?>
+            </div>
+
+            <div class="stats-box">
+                <p><strong>👍 Total Likes:</strong> <?php echo $total_likes; ?></p>
+                <p><strong>⭐ Average Rating:</strong> <?php echo $avg_rating; ?> / 5</p>
+                <p><strong>Total Ratings:</strong> <?php echo $total_ratings; ?></p>
+                <p><strong>Your Rating:</strong> <?php echo $user_rating > 0 ? $user_rating . " / 5" : "Not rated yet"; ?></p>
+            </div>
+
+            <div class="action-box">
+                <h3>Like this Product</h3>
+
+                <?php if ($user_liked) { ?>
+                    <form action="unlike_product.php" method="POST">
+                        <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
+                        <button type="submit" class="remove-btn">Unlike Product</button>
+                    </form>
+                <?php } else { ?>
+                    <form action="like_product.php" method="POST">
+                        <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
+                        <button type="submit" class="liked-btn">Like Product</button>
+                    </form>
+                <?php } ?>
+            </div>
+
+            <div class="action-box">
+                <h3>Rate this Product</h3>
+
+                <form action="rate_product.php" method="POST">
+                    <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
+
+                    <label for="rating">Choose Rating</label>
+                    <select name="rating" id="rating" required>
+                        <option value="">Select</option>
+                        <option value="1" <?php if ($user_rating == 1) echo 'selected'; ?>>1</option>
+                        <option value="2" <?php if ($user_rating == 2) echo 'selected'; ?>>2</option>
+                        <option value="3" <?php if ($user_rating == 3) echo 'selected'; ?>>3</option>
+                        <option value="4" <?php if ($user_rating == 4) echo 'selected'; ?>>4</option>
+                        <option value="5" <?php if ($user_rating == 5) echo 'selected'; ?>>5</option>
+                    </select>
+
+                    <button type="submit">Save Rating</button>
+                </form>
+
+                <?php if ($user_rating > 0) { ?>
+                    <form action="remove_rating.php" method="POST">
+                        <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
+                        <button type="submit" class="remove-btn">Remove Rating</button>
+                    </form>
+                <?php } ?>
+            </div>
+
+            <div class="action-box">
+                <h3>Buy this Product</h3>
+
+                <?php if ((int)$product['stock'] > 0) { ?>
+                    <form action="buy_product.php" method="POST">
+                        <input type="hidden" name="product_id" value="<?php echo $product['id']; ?>">
+
+                        <label for="quantity">Quantity</label>
+                        <input type="number" name="quantity" id="quantity" min="1" max="<?php echo $product['stock']; ?>" value="1" required>
+
+                        <button type="submit">Buy Now</button>
+                    </form>
+                <?php } else { ?>
+                    <div class="out-of-stock">Out of stock</div>
+                <?php } ?>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="related-section">
+        <div class="section-title">
+            <h2>People who liked this also bought</h2>
+            <p>Item-based collaborative recommendations</p>
+        </div>
+
+        <?php if (!empty($related_products)) { ?>
+            <div class="grid">
+                <?php foreach ($related_products as $row) { ?>
+                    <div class="card">
+                        <div class="card-image">
+                            <img src="<?php echo htmlspecialchars($row['image']); ?>" alt="Product Image">
+                        </div>
+
+                        <div class="card-info">
+                            <h3><?php echo htmlspecialchars($row['name']); ?></h3>
+                            <div class="card-category">Category: <?php echo htmlspecialchars($row['category']); ?></div>
+                            <div class="card-price">GHS <?php echo $row['price']; ?></div>
+
+                            <div class="mini-meta">
+                                👍 Likes: <?php echo $row['likes']; ?><br>
+                                ⭐ Rating: <?php echo $row['rating'] ? $row['rating'] : '0'; ?> / 5
+                            </div>
+
+                            <a class="btn" href="product_details.php?id=<?php echo $row['id']; ?>">View Item</a>
+                        </div>
+                    </div>
+                <?php } ?>
+            </div>
+        <?php } else { ?>
+            <div class="empty">No related products available yet.</div>
+        <?php } ?>
+    </div>
+
 </div>
 
 </body>
 </html>
+
 <?php
 $conn->close();
 ?>
