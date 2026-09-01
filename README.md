@@ -210,7 +210,7 @@ Typical XAMPP development settings are:
 Host: localhost
 Username: root
 Password:
-Database: <project_database_name>
+Database: <e_commerce>
 ```
 
 Use the actual database name configured by the project.
